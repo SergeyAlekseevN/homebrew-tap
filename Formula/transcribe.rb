@@ -1,0 +1,55 @@
+class Transcribe < Formula
+  desc "Локальная расшифровка аудио на Apple Silicon"
+  homepage "https://github.com/SergeyAlekseevN/transcribe"
+  url "https://github.com/SergeyAlekseevN/transcribe/archive/refs/tags/v1.0.0.tar.gz"
+  sha256 "c45e2d3e80cac2c6468253a157e4e6a041a44133c29b31d17cc4b5ca0280615f"
+  license "MIT"
+
+  depends_on arch: :arm64
+  depends_on :macos
+  depends_on "ffmpeg"
+  depends_on "python@3.12"
+  allow_network_access! :build
+
+  def install
+    libexec.install "transcribe", *Dir["*.py"]
+    libexec.install "profiles" if File.directory?("profiles")
+    (libexec/".homebrew").write version.to_s
+    bin.install_symlink libexec/"transcribe"
+    python = Formula["python@3.12"].opt_bin/"python3.12"
+    system python, "-m", "venv", buildpath/"builder"
+    %w[requirements.txt requirements-nemotron.txt].each do |deps|
+      libexec.install deps
+      system buildpath/"builder/bin/python", "-m", "pip", "--isolated", "wheel",
+             "--disable-pip-version-check", "--prefer-binary", "--wheel-dir", libexec/"#{deps}.wheels",
+             "-r", libexec/deps
+    end
+  end
+
+  # Wheels contain prelinked extensions (e.g. tiktoken) without Mach-O header padding.
+  # Install them offline after Homebrew has finished relocating the keg.
+  def post_install
+    python = Formula["python@3.12"].opt_bin/"python3.12"
+    { ".venv" => "requirements.txt", ".venv/nemotron" => "requirements-nemotron.txt" }.each do |path, deps|
+      env = libexec/path
+      system python, "-m", "venv", env
+      system env/"bin/python", "-m", "pip", "--isolated", "install", "--disable-pip-version-check",
+             "--no-index", "--find-links", libexec/"#{deps}.wheels", "-r", libexec/deps
+      system env/"bin/python", "-m", "pip", "check"
+    end
+  end
+
+  test do
+    assert_equal "transcribe #{version}", shell_output("#{bin}/transcribe --version").strip
+    ENV["TRANSCRIBE_MODELS_DIR"] = testpath/"models"
+    ENV["HF_HUB_OFFLINE"] = "1"
+    output = shell_output("#{bin}/transcribe --doctor", 1)
+    assert_match "[ok] FFmpeg", output
+    assert_match "[ok] Основное окружение", output
+    assert_match "[ok] Окружение Nemotron", output
+    assert_match "[err] ai-sage/GigaAM", output
+    (testpath/"test.json").write '{"segments":[{"start":0,"end":2,"speaker":"SPEAKER_01","text":"Hello"}]}'
+    system bin/"transcribe", "--name-speakers", "test.json", "--speaker", "Anna"
+    assert_match "Anna:", (testpath/"test.named.txt").read
+  end
+end

@@ -1,0 +1,33 @@
+name: formula
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_ANALYTICS: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the exact formula from this branch
+        run: |
+          test "$(uname -m)" = arm64
+          tap="$(brew --repository)/Library/Taps/sergeyalekseevn/homebrew-tap"
+          mkdir -p "$(dirname "$tap")"
+          git clone --no-local "$GITHUB_WORKSPACE" "$tap"
+          brew install --build-from-source sergeyalekseevn/tap/transcribe
+          brew test sergeyalekseevn/tap/transcribe
+          mkdir -p "$HOME/Models/audio/transcribe" "$HOME/.local/share/transcribe/profiles"
+          touch "$HOME/Models/audio/transcribe/keep" "$HOME/.local/share/transcribe/profiles/keep"
+          brew reinstall --build-from-source sergeyalekseevn/tap/transcribe
+          brew test sergeyalekseevn/tap/transcribe
+          brew uninstall sergeyalekseevn/tap/transcribe
+          test -f "$HOME/Models/audio/transcribe/keep"
+          test -f "$HOME/.local/share/transcribe/profiles/keep"
