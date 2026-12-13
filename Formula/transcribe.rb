@@ -1,8 +1,8 @@
 class Transcribe < Formula
   desc "Локальная расшифровка аудио на Apple Silicon"
   homepage "https://github.com/SergeyAlekseevN/transcribe"
-  url "https://github.com/SergeyAlekseevN/transcribe/archive/refs/tags/v1.0.0.tar.gz"
-  sha256 "c45e2d3e80cac2c6468253a157e4e6a041a44133c29b31d17cc4b5ca0280615f"
+  url "https://github.com/SergeyAlekseevN/transcribe/archive/refs/tags/v1.1.0.tar.gz"
+  sha256 "bf330e75e57dde2c0113f894252d3511eb28929785d3f61d2feb362014c44b86"
   license "MIT"
 
   depends_on arch: :arm64
