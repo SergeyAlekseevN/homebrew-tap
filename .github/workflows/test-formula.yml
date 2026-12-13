@@ -16,17 +16,33 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Install the exact formula from this branch
         run: |
           test "$(uname -m)" = arm64
           tap="$(brew --repository)/Library/Taps/sergeyalekseevn/homebrew-tap"
           mkdir -p "$(dirname "$tap")"
           git clone --no-local "$GITHUB_WORKSPACE" "$tap"
-          brew install --build-from-source sergeyalekseevn/tap/transcribe
+          formula=sergeyalekseevn/tap/transcribe
+          base="${{ github.event.pull_request.base.sha }}"
+          upgrade=false
+          test "$(git -C "$tap" rev-parse HEAD)" = "$GITHUB_SHA"
+          if [ -n "$base" ] && git show "$base:Formula/transcribe.rb" > "$RUNNER_TEMP/old.rb" &&
+             [ "$(grep '^  url ' "$RUNNER_TEMP/old.rb")" != "$(grep '^  url ' Formula/transcribe.rb)" ]; then
+            git -C "$tap" checkout --detach "$base"
+            upgrade=true
+          fi
+          brew install --build-from-source "$formula"
           brew test sergeyalekseevn/tap/transcribe
           mkdir -p "$HOME/Models/audio/transcribe" "$HOME/.local/share/transcribe/profiles"
           touch "$HOME/Models/audio/transcribe/keep" "$HOME/.local/share/transcribe/profiles/keep"
-          brew reinstall --build-from-source sergeyalekseevn/tap/transcribe
+          if [ "$upgrade" = true ]; then
+            git -C "$tap" checkout --detach "$GITHUB_SHA"
+            brew upgrade "$formula"
+          else
+            brew reinstall --build-from-source "$formula"
+          fi
+          test "$(git -C "$tap" rev-parse HEAD)" = "$GITHUB_SHA"
           brew test sergeyalekseevn/tap/transcribe
           brew uninstall sergeyalekseevn/tap/transcribe
           test -f "$HOME/Models/audio/transcribe/keep"
