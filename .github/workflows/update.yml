@@ -1,0 +1,41 @@
+name: Check stable releases
+on:
+  schedule:
+    - cron: '13 7 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      TAP_TOKEN: ${{ secrets.TAP_UPDATE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.TAP_UPDATE_TOKEN || github.token }}
+      - name: Propose a new version
+        env:
+          GH_TOKEN: ${{ secrets.TAP_UPDATE_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          repo=SergeyAlekseevN/transcribe
+          tag=$(gh api "repos/$repo/releases/latest" --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if grep -Fq "/tags/$tag.tar.gz" Formula/transcribe.rb; then exit 0; fi
+          branch="feature/transcribe-$tag"
+          if git ls-remote --exit-code --heads origin "$branch"; then exit 0; fi
+          curl -fsSL "https://github.com/$repo/archive/refs/tags/$tag.tar.gz" -o "$RUNNER_TEMP/source.tgz"
+          sha=$(sha256sum "$RUNNER_TEMP/source.tgz" | cut -d' ' -f1)
+          sed -i -E "s|/tags/v[0-9.]+.tar.gz|/tags/$tag.tar.gz|; s|^  sha256 .*|  sha256 \"$sha\"|" Formula/transcribe.rb
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "::error::Configure TAP_UPDATE_TOKEN (contents and pull requests write) for automatic PRs"
+            exit 1
+          fi
+          git switch -c "$branch"
+          git config user.name github-actions
+          git config user.email github-actions[bot]@users.noreply.github.com
+          git commit -am "transcribe $tag"
+          git push origin "$branch"
+          gh pr create --draft --title "transcribe $tag" --body "Check install and upgrade before merging." --head "$branch"
